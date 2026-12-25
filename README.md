@@ -21,7 +21,7 @@ ZIP 48 asks for that backup and leaves its form open
 - it only gives a policy that this cosigner accepted: with another threshold,
   key or order, nothing opens;
 - whoever finds it learns the size of the group and who can open the file, by
-  position, and nothing else.
+  position, but not its keys or its address.
 
 A 2-of-3 group with one address takes 429 bytes.
 
