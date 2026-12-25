@@ -301,8 +301,9 @@ fn cipher(key: &Secret) -> ChaCha20Poly1305 {
 ///
 /// Best with the approval of every cosigner: then any copy serves all of them. If the
 /// wallet of one of them does not know this format, the others still make a file for
-/// themselves. A wallet must always count its own approval, and open the file with its own
-/// seed before it relies on it.
+/// themselves. A wallet must always count its own approval. Before it relies on the file, it
+/// must open it with its own seed and decode the policy that comes out: nothing here looks
+/// at those bytes.
 pub fn seal(policy: &[u8], approvals: &[Approval]) -> Result<Vec<u8>, Error> {
     let digest = digest(policy);
     let mut approvals: Vec<_> = approvals.iter().collect();

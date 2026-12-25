@@ -51,9 +51,15 @@ keys, and the commitment sorts them.
    `check` is the first 4 bytes of `BLAKE2b-256("ZcashZIP48BkChk1", x)`, where
    `x` is all that comes before it.
 3. Each wallet makes the file from the approvals it received and its own,
-   opens it with its seed, and has the user store it. The address comes after.
-   An approval with another `digest`, or for a position that is not in the
-   policy, MUST be refused: the cosigners do not have the same policy.
+   opens it with its seed, decodes the policy that comes out, and has the user
+   store it. The address comes after. An approval with another `digest`, or
+   for a position that is not in the policy, MUST be refused: the cosigners do
+   not have the same policy.
+
+Decoding matters because this format carries the bytes of the policy as they
+are. `Z48P` gained its `start` field on 22 December 2026 ([zips#1590]) and kept
+version 1: a file made from the earlier encoding opens, but a decoder that
+follows the current ZIP 48 refuses the policy inside.
 
 A wallet can only try its own approval. Cosigners SHOULD therefore check once
 that their files are the same, by a hash of 32 bytes or by sending the file:
@@ -138,11 +144,26 @@ public-key cryptography for a quantum computer to break.
 Someone who already has the whole policy can recognize its backup by `digest`,
 and two copies of one file are recognizably the same.
 
+## Why not BIP 138
+
+[BIP 138] is Bitcoin's draft for the same loss, also with one file that each
+cosigner opens alone. It cannot be used here. Its encryption key comes from the
+extended public keys of the cosigners, and it leaves out literal public keys,
+because spending reveals them. Bonsai has no public derivation, so a ZIP 48
+policy holds literal keys only, and BIP 138 has a wallet refuse to make a
+backup when no other key is left.
+
+Starting from the seed also gives what public keys cannot: the policy that
+opens is one that this cosigner accepted. With BIP 138, whoever knows the
+extended public keys can write a file that opens.
+
 ## Test vectors
 
 [`vectors/v1.json`](vectors/v1.json) has the backups of a 2-of-3 group and of an
 11-of-20 group, with every value on the way, and 19 files to refuse.
 
+[BIP 138]: https://github.com/bitcoin/bips/blob/master/bip-0138.md
 [ZIP 48]: https://zips.z.cash/zip-0048
+[zips#1590]: https://github.com/zcash/zips/pull/1590
 [zips#1596]: https://github.com/zcash/zips/issues/1596
 [zips#1601]: https://github.com/zcash/zips/issues/1601
