@@ -25,9 +25,10 @@ kept. So here every byte is specified, and one value covers the whole export.
 
 ## Values
 
-`policy` is a `Z48P` export with every origin. `i` is the position of a
-cosigner in it, from 0, as one byte. `BLAKE2b-256(p, x)` is unkeyed BLAKE2b
-with a 32-byte output and personalization `p`. `||` joins byte strings.
+`policy` is a `Z48P` export with every origin. All cosigners use the same one:
+the same first child, and the same keys for each of them. `i` is the position
+of a cosigner in it, from 0, as one byte. `BLAKE2b-256(p, x)` is unkeyed
+BLAKE2b with a 32-byte output and personalization `p`. `||` joins byte strings.
 
     digest     = BLAKE2b-256("ZcashZIP48BkDig1", policy)
     K_i        = the SLIP-21 key at m/"ZIP-0048 policy backup", from the
@@ -52,9 +53,10 @@ keys, and the commitment sorts them.
    `x` is all that comes before it.
 3. Each wallet makes the file from the approvals it received and its own,
    opens it with its seed, decodes the policy that comes out, and has the user
-   store it. The address comes after. An approval with another `digest`, or
-   for a position that is not in the policy, MUST be refused: the cosigners do
-   not have the same policy.
+   store it. The address comes after. An approval for a position that is not
+   in the policy MUST be refused, and so MUST one with another `digest`: either
+   the cosigners do not agree on the policy, or their exports do not hold the
+   same keys.
 
 Decoding matters because this format carries the bytes of the policy as they
 are. `Z48P` gained its `start` field on 22 December 2026 ([zips#1590]) and kept
@@ -85,7 +87,8 @@ byte each. The version, 1, is written as in `Z48P`.
 
 The nonce can be constant: `key` depends on `digest`, so it never encrypts two
 policies. The same approvals always give the same file. A 2-of-3 group with
-one address takes 429 bytes.
+one address takes 429 bytes on Testnet and 432 on Mainnet, whose coin type is
+one byte longer in each origin.
 
 With the approval of every cosigner, all of them have the same file and any
 copy serves everyone. If the wallet of a cosigner does not know this format,
@@ -118,7 +121,7 @@ that it only knows from a file.
 
 | Situation | Result |
 |---|---|
-| A cosigner cannot be reached | Nothing changes: no other cosigner takes part. |
+| A cosigner cannot be reached | The file opens all the same. ZIP 48 still recommends comparing the commitment with the others before giving out the address again or using it for change. |
 | A key, the threshold or the order was changed | The file is refused. |
 | The copy is damaged | `check` tells it. Another copy will do. |
 | The file is older than the last export | It opens. The wallet restores the addresses it covers and tells the user that coverage of others is unknown. |
@@ -160,7 +163,8 @@ extended public keys can write a file that opens.
 ## Test vectors
 
 [`vectors/v1.json`](vectors/v1.json) has the backups of a 2-of-3 group and of an
-11-of-20 group, with every value on the way, and 19 files to refuse.
+11-of-20 group, with the digest and every approval of each, the approval keys of
+the first three cosigners, and 19 files to refuse.
 
 [BIP 138]: https://github.com/bitcoin/bips/blob/master/bip-0138.md
 [ZIP 48]: https://zips.z.cash/zip-0048

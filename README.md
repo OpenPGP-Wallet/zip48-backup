@@ -23,7 +23,8 @@ ZIP 48 asks for that backup and leaves its form open
 - whoever finds it learns the size of the group and who can open the file, by
   position, but not its keys or its address.
 
-A 2-of-3 group with one address takes 429 bytes.
+A 2-of-3 group with one address takes about 430 bytes (429 on Testnet, 432 on
+Mainnet).
 
 ## What is here
 

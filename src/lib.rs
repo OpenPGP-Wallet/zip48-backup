@@ -15,8 +15,7 @@
 //!   the keys, the fingerprints or the address.
 //!
 //! The format is described in `FORMAT.md`. The crate knows nothing of what is inside the
-//! policy: decoding it and the other checks of ZIP 48 are for the wallet, for example with
-//! `zcash_keys`.
+//! policy: decoding it and the other checks of ZIP 48 are for the wallet.
 //!
 //! ```
 //! # let (alice, bob, policy) = ([1; 64], [2; 64], b"a Z48P export with every origin");
@@ -100,8 +99,8 @@ pub enum Error {
     NotApproved,
     /// No approval was given to make a backup.
     NoApproval,
-    /// The approval of the cosigner at this position is for another policy: the cosigners
-    /// do not agree.
+    /// The approval of the cosigner at this position is for other bytes than this policy:
+    /// either the cosigners do not agree, or their exports do not hold the same keys.
     OtherPolicy(u8),
     /// Two different approvals for this position.
     Conflict(u8),
@@ -121,7 +120,7 @@ impl fmt::Display for Error {
             Self::OtherPolicy(position) => {
                 write!(
                     f,
-                    "the approval at position {position} is for another policy"
+                    "the approval at position {position} is for another policy or another export"
                 )
             }
             Self::Conflict(position) => {
@@ -304,7 +303,8 @@ fn cipher(key: &Secret) -> ChaCha20Poly1305 {
 /// wallet of one of them does not know this format, the others still make a file for
 /// themselves. A wallet must always count its own approval. Before it relies on the file, it
 /// must open it with its own seed and decode the policy that comes out: nothing here looks
-/// at those bytes.
+/// at those bytes. Nor does this crate know the size of the group: before calling this,
+/// refuse an approval whose position is not in the policy.
 pub fn seal(policy: &[u8], approvals: &[Approval]) -> Result<Vec<u8>, Error> {
     let digest = digest(policy);
     let mut approvals: Vec<_> = approvals.iter().collect();
@@ -367,8 +367,9 @@ pub struct Restored {
     pub openers: Vec<u8>,
 }
 
-/// Opens a backup, whoever kept it. What comes out is what this wallet approved, and needs
-/// no confirmation from the other cosigners.
+/// Opens a backup, whoever kept it. What comes out is what this wallet approved: no other
+/// cosigner is needed to know it. ZIP 48 still recommends comparing the commitment with them
+/// before giving out the address again or using it for change.
 ///
 /// The file cannot tell whether the group was replaced since, or whether it gave out other
 /// addresses than those of this export: say so to the user.
