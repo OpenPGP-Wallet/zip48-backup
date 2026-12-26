@@ -3,21 +3,28 @@
 A backup file for the policy of a Zcash post-quantum multisig group
 ([ZIP 48](https://zips.z.cash/zip-0048), Revision 1).
 
-**Draft.** The format can still change, and nobody has reviewed it yet. Do not
-use it for real funds.
+**Draft.** The format can still change, no wallet uses it yet, and nobody has
+reviewed it. Do not use it for real funds.
+
+It was [tried on Testnet](https://github.com/zcash/zips/issues/1596#issuecomment-8076598432):
+a test wallet restored a 2-of-3 group from its seed and another cosigner's copy,
+then spent with that cosigner. Questions and objections are welcome there, or as
+an issue here.
 
 ## Why
 
-In a 2-of-3 group, two seeds are not enough to spend. Every spend shows the
-three public keys, and no cosigner can derive the keys of the others. Everyone
-has to keep the policy of the group next to their seed, and a wallet restored
-from its seed has to know that this policy is the right one, even when a
-cosigner cannot be reached.
+In a 2-of-3 group, two seeds are not enough to spend. A spend has to show all
+three public keys, and no cosigner can derive the keys of the others. Before a
+first spend, the chain does not have them either. So everyone has to keep the
+policy of the group, its threshold and every public key, next to their seed. And
+a wallet restored from its seed has to know that this policy is the right one,
+even when a cosigner cannot be reached.
 
 ZIP 48 asks for that backup and leaves its form open
 ([zips#1596](https://github.com/zcash/zips/issues/1596)). This is one answer:
 
-- each cosigner opens the file with their seed alone, whoever kept the copy;
+- each cosigner whose approval is in the file opens it with their seed alone,
+  whoever kept the copy;
 - it only gives a policy that this cosigner accepted: with another threshold,
   key or order, nothing opens;
 - whoever finds it learns the size of the group and who can open the file, by
@@ -43,4 +50,6 @@ $ python3 reader/read_backup.py --check vectors/v1.json
 
 ## License
 
-MIT
+MIT. Written by Khadim, who also maintains
+[frost-zec](https://github.com/OpenPGP-Wallet/frost-zec) and
+[OpenPGP Wallet](https://github.com/OpenPGP-Wallet/openpgp-wallet).

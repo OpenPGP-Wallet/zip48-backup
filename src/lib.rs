@@ -1,6 +1,6 @@
 //! Backup of the policy of a Zcash post-quantum multisig group ([ZIP 48], Revision 1).
 //!
-//! In a 2-of-3 group, two seeds are not enough to spend: every spend shows the three public
+//! In a 2-of-3 group, two seeds are not enough to spend: a spend has to show all three public
 //! keys, and no cosigner can derive the keys of the others. Each one has to keep the policy
 //! next to its seed. ZIP 48 encodes that policy (`Z48P`) and leaves two questions open: what
 //! the backup looks like, and how a wallet restored from its seed knows that a policy is the

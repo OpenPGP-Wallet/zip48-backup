@@ -23,7 +23,8 @@ fn vectors() -> Value {
     serde_json::from_str(&fs::read_to_string(VECTORS).unwrap()).unwrap()
 }
 
-/// A policy of the vectors: a real `Z48P` export, which the Zcash libraries accept.
+/// A policy of the vectors: a real `Z48P` export, which the code of zcash/librustzcash#3852
+/// (not merged yet) accepts.
 fn policy(name: &str) -> Vec<u8> {
     let policies = vectors();
     let policy = policies["policies"][name].as_str().unwrap();
@@ -244,7 +245,7 @@ fn expected(policies: &Value) -> Value {
     );
     all.insert(
         "seeds".into(),
-        "the wallet of the cosigner at position i has the seed made of 64 times the byte i + 1, and uses its account 0; in \"refused\", seed_byte gives the seed that opens the file".into(),
+        "the wallet of the cosigner at position i has the seed made of 64 times the byte i + 1, and uses its account 0; in \"refused\", seed_byte gives the seed to try, and the file must be refused".into(),
     );
     all.insert("policies".into(), policies.clone());
     all.insert(

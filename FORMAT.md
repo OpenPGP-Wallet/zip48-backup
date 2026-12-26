@@ -10,8 +10,8 @@ container of a policy backup, and how a restored wallet authenticates it
 
 ## What the file does
 
-- A cosigner opens it with its seed alone. Any copy will do, whoever kept it,
-  and no other cosigner takes part.
+- A cosigner whose approval is in the file opens it with its seed alone. Any
+  copy will do, whoever kept it, and no other cosigner takes part.
 - What comes out is a policy that the user of that seed accepted at setup.
   Nobody can make a file that shows another threshold, key or order, not even
   another cosigner.
@@ -26,9 +26,14 @@ kept. So here every byte is specified, and one value covers the whole export.
 ## Values
 
 `policy` is a `Z48P` export with every origin. All cosigners use the same one:
-the same first child, and the same keys for each of them. `i` is the position
-of a cosigner in it, from 0, as one byte. `BLAKE2b-256(p, x)` is unkeyed
-BLAKE2b with a 32-byte output and personalization `p`. `||` joins byte strings.
+the same first child, and the same keys for each of them. Unless they agree on
+another, it is the partial export of child 0 alone, with one key for each of
+them: the address at child 0 is the only one that this revision of ZIP 48 lets a
+wallet give out.
+
+`i` is the position of a cosigner in the policy, from 0, as one byte.
+`BLAKE2b-256(p, x)` is unkeyed BLAKE2b with a 32-byte output and
+personalization `p`. `||` joins byte strings.
 
     digest     = BLAKE2b-256("ZcashZIP48BkDig1", policy)
     K_i        = the SLIP-21 key at m/"ZIP-0048 policy backup", from the
@@ -53,10 +58,13 @@ keys, and the commitment sorts them.
    `x` is all that comes before it.
 3. Each wallet makes the file from the approvals it received and its own,
    opens it with its seed, decodes the policy that comes out, and has the user
-   store it. The address comes after. An approval for a position that is not
-   in the policy MUST be refused, and so MUST one with another `digest`: either
-   the cosigners do not agree on the policy, or their exports do not hold the
-   same keys.
+   store it. The address comes after.
+
+An approval with a wrong name, version, length or `check` MUST be refused. So
+MUST one for a position that is not in the policy, one with another `digest`,
+and two different ones for the same position. Another `digest` means that the
+cosigners do not agree on the policy, or that their exports do not hold the same
+keys.
 
 Decoding matters because this format carries the bytes of the policy as they
 are. `Z48P` gained its `start` field on 22 December 2026 ([zips#1590]) and kept
@@ -64,8 +72,8 @@ version 1: a file made from the earlier encoding opens, but a decoder that
 follows the current ZIP 48 refuses the policy inside.
 
 A wallet can only try its own approval. Cosigners SHOULD therefore check once
-that their files are the same, by a hash of 32 bytes or by sending the file:
-then every copy opens for everyone.
+that their files are the same, by the SHA-256 of the file or by sending it: then
+every copy opens for everyone.
 
 An approval never expires. A wallet MUST NOT give one before its user accepted
 the policy: a policy that was refused could come back one day as the backup of
@@ -125,9 +133,9 @@ that it only knows from a file.
 | A key, the threshold or the order was changed | The file is refused. |
 | The copy is damaged | `check` tells it. Another copy will do. |
 | The file is older than the last export | It opens. The wallet restores the addresses it covers and tells the user that coverage of others is unknown. |
-| Two files open, with different policies | The user accepted both. The wallet watches both. If they give different keys for one position and child, the rule of ZIP 48 on conflicts applies. |
+| Two files open, with different policies | The user accepted both. The wallet watches both. If both have the same policy identifier and give different keys for one position and child, the rule of ZIP 48 on conflicts applies. |
 | The group was replaced since | It opens. Only the other cosigners can tell. |
-| No file opens | Nothing authenticates the policy, so it MUST NOT be used to receive. |
+| No file opens | No file authenticates the policy. It MUST NOT be used to receive until the cosigners have authenticated it again, as at setup. |
 
 In the last case the coins are not always lost. The commitment in the address
 proves the threshold and the keys, wherever they come from. After a first
@@ -144,8 +152,9 @@ Under a `digest` that was accepted, only the policy with that hash is taken.
 Everything here is a hash or a symmetric cipher with 256-bit keys. There is no
 public-key cryptography for a quantum computer to break.
 
-Someone who already has the whole policy can recognize its backup by `digest`,
-and two copies of one file are recognizably the same.
+Someone who already has the whole policy can recognize its backup by `digest`.
+Anyone can tell that two files come from the same policy: both show the same
+`digest`.
 
 ## Why not BIP 138
 
