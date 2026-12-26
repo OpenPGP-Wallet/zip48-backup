@@ -1,17 +1,18 @@
 //! Backup of the policy of a Zcash post-quantum multisig group ([ZIP 48], Revision 1).
 //!
-//! In a 2-of-3 group, two seeds are enough to sign, but not to find the coins: the address
-//! commits to the three public keys, and no cosigner can derive the keys of the others.
-//! Each one has to keep the policy next to its seed. ZIP 48 encodes that policy (`Z48P`)
-//! and leaves two questions open: what the backup looks like, and how a wallet restored
-//! from its seed knows that a policy is the one its user accepted.
+//! In a 2-of-3 group, two seeds are not enough to spend: every spend shows the three public
+//! keys, and no cosigner can derive the keys of the others. Each one has to keep the policy
+//! next to its seed. ZIP 48 encodes that policy (`Z48P`) and leaves two questions open: what
+//! the backup looks like, and how a wallet restored from its seed knows that a policy is the
+//! one its user accepted.
 //!
 //! This crate answers both with one file:
 //! - any cosigner who approved the policy opens it with its seed alone, whoever kept the
 //!   copy, and without asking anyone;
 //! - a policy with another threshold, key or order does not open, even if another cosigner
 //!   made the file;
-//! - to anyone else it says how many cosigners can open it, and nothing about the group.
+//! - anyone else learns the size of the group and which positions can open the file, but not
+//!   the keys, the fingerprints or the address.
 //!
 //! The format is described in `FORMAT.md`. The crate knows nothing of what is inside the
 //! policy: decoding it and the other checks of ZIP 48 are for the wallet, for example with
