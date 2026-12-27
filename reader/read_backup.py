@@ -115,6 +115,25 @@ def approval_record(key, policy, position):
     return finished(b"Z48A\1\0\0\0" + digest + bytes([position]) + value)
 
 
+def read_approval(record):
+    """The digest, the position and the value of an approval."""
+    body = intact(record, b"Z48A")
+    if len(body) != 73 or body[40] >= MAX_COSIGNERS:
+        raise Refused("Malformed")
+    return body[8:40], body[40], body[41:]
+
+
+def gathered(policy, records):
+    """The approval value of each cosigner, by position."""
+    values = {}
+    for digest, position, value in map(read_approval, records):
+        if digest != digest_of(policy):
+            raise Refused("OtherPolicy")
+        if values.setdefault(position, value) != value:
+            raise Refused("Conflict")
+    return values
+
+
 def seal(policy, values):
     """`values`: the approval value of each opener, by position."""
     order = sorted(values)
@@ -125,7 +144,7 @@ def seal(policy, values):
 
 
 def open_backup(key, file):
-    """The policy, the place of this wallet and those of all who can open the file."""
+    """The policy, the place of this wallet and those that the file lists."""
     body = intact(file, b"Z48S")
     count = body[40] if len(body) > 40 else 0
     end_of_head = 41 + count
@@ -151,6 +170,14 @@ def wallet(seed):
     return slip21_key(seed, b"ZIP-0048 policy backup")
 
 
+def reason_of(refusal, *arguments):
+    try:
+        refusal(*arguments)
+    except Refused as reason:
+        return str(reason)
+    return "accepted"
+
+
 def check(vectors):
     rfc = bytes(range(0x80, 0xA0)), bytes.fromhex("070000004041424344454647"), bytes.fromhex("50515253c0c1c2c3c4c5c6c7")
     text = (b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the "
@@ -168,20 +195,34 @@ def check(vectors):
             assert approval_record(keys[position], policy, position).hex() == record
         for backup in group["backups"]:
             openers = backup["openers"]
-            values = {i: approval_value(keys[i], digest, i) for i in openers}
-            file = seal(policy, values)
+            records = [bytes.fromhex(group["approvals"][i]) for i in openers]
+            file = seal(policy, gathered(policy, records + records[::-1]))
             assert file.hex() == backup["file"]
             for position in openers:
                 assert open_backup(keys[position], file) == (policy, position, openers)
             files += 1
+
+    def as_given(case):
+        return keys[case["seed_byte"] - 1], bytes.fromhex(case["file"])
+
+    for case in vectors["unusual"]:
+        policy, position, _ = open_backup(*as_given(case))
+        assert policy.hex() == vectors["policies"][case["policy"]], case["what"]
+        assert position == case["position"], case["what"]
+    for case in vectors["for_the_wallet"]:
+        assert open_backup(*as_given(case))[1] == case["position"], case["why"]
     for case in vectors["refused"]:
-        try:
-            open_backup(wallet(bytes([case["seed_byte"]]) * 64), bytes.fromhex(case["file"]))
-        except Refused as reason:
-            assert str(reason) == case["error"], f"{case['why']}: {reason}"
-        else:
-            raise AssertionError(f"accepted: {case['why']}")
-    print(f"{files} backups made and opened, {len(vectors['refused'])} files refused as expected")
+        assert reason_of(open_backup, *as_given(case)) == case["error"], case["why"]
+
+    group = vectors["groups"][0]
+    policy = bytes.fromhex(vectors["policies"][group["policy"]])
+    for case in vectors["refused_approvals"]:
+        records = [group["approvals"][i] for i in case["given"]] + [case["record"]]
+        given = [bytes.fromhex(record) for record in records]
+        assert reason_of(gathered, policy, given) == case["error"], case["why"]
+    print(f"{files} backups made and opened, {len(vectors['unusual'])} unusual ones opened, "
+          f"{len(vectors['refused'])} files and {len(vectors['refused_approvals'])} approvals "
+          "refused as expected")
 
 
 def main():
@@ -195,7 +236,7 @@ def main():
         policy, position, openers = open_backup(wallet(bytes.fromhex(sys.argv[2])), file)
     except Refused as reason:
         sys.exit(f"refused: {reason}")
-    print(f"cosigner {position + 1} approved this policy; opens for {[i + 1 for i in openers]}")
+    print(f"cosigner {position + 1} approved this policy; the file lists {[i + 1 for i in openers]}")
     print(policy.hex())
 
 

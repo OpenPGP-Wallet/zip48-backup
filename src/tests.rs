@@ -36,6 +36,9 @@ const EASIER: &str = "2 of 3, threshold lowered to 1";
 const REPLACED: &str = "2 of 3, key of the third cosigner replaced";
 const EXCHANGED: &str = "2 of 3, second and third cosigners exchanged";
 const LARGE: &str = "11 of 20";
+const MAINNET: &str = "2 of 3 on Mainnet";
+const TWO_PLACES: &str = "2 of 3, the first and third cosigners from one seed";
+const EARLIER: &str = "2 of 3, in the encoding of before 22 December 2026";
 
 fn approvals(policy: &[u8], positions: &[u8]) -> Vec<Approval> {
     positions
@@ -50,7 +53,18 @@ fn backup(policy: &[u8], positions: &[u8]) -> Vec<u8> {
 
 /// A file made by someone who holds these approvals, with any content.
 fn forged(digest: &Digest, approvals: &[Approval], content: &[u8]) -> Vec<u8> {
-    write(digest, &approvals.iter().collect::<Vec<_>>(), content).unwrap()
+    sealed(&BACKUP, digest, approvals, content)
+}
+
+/// The same with any header: everything in it follows, so nothing but the header is wrong.
+fn sealed(header: &Header, digest: &Digest, approvals: &[Approval], content: &[u8]) -> Vec<u8> {
+    write(
+        header,
+        digest,
+        &approvals.iter().collect::<Vec<_>>(),
+        content,
+    )
+    .unwrap()
 }
 
 /// `file` with another body, and a correct check.
@@ -58,6 +72,130 @@ fn altered(file: &[u8], change: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     let mut body = file[..file.len() - CHECK_LENGTH].to_vec();
     change(&mut body);
     finished(body)
+}
+
+/// Files that open although something in them is unusual: what it is, whose seed, the place
+/// that opens, the policy, the file.
+fn unusual() -> Vec<(&'static str, u8, u8, &'static str, Vec<u8>)> {
+    let group = policy(GROUP);
+    let mut broken = approvals(&group, &[0, 1, 2]);
+    broken[0] = key(8).approve(&group, 0);
+    let mut stray = approvals(&group, &[0, 1, 2]);
+    stray.push(key(7).approve(&group, 7));
+
+    // One seed for the places 0 and 2, and its two approvals.
+    let two = policy(TWO_PLACES);
+    let places = [
+        key(0).approve(&two, 0),
+        key(1).approve(&two, 1),
+        key(0).approve(&two, 2),
+    ];
+    let mut second = places.clone();
+    second[0] = key(8).approve(&two, 0);
+    vec![
+        (
+            "the lock of another cosigner does not open",
+            1,
+            1,
+            GROUP,
+            seal(&group, &broken).unwrap(),
+        ),
+        (
+            "a position that is not in the policy",
+            0,
+            0,
+            GROUP,
+            seal(&group, &stray).unwrap(),
+        ),
+        (
+            "two places of this seed",
+            0,
+            0,
+            TWO_PLACES,
+            seal(&two, &places).unwrap(),
+        ),
+        (
+            "two places of this seed, and the first lock does not open",
+            0,
+            2,
+            TWO_PLACES,
+            seal(&two, &second).unwrap(),
+        ),
+    ]
+}
+
+/// Files that open, but whose policy the wallet has to refuse: this crate does not look at
+/// it. What is wrong, whose seed, the place that opens, the file.
+fn for_the_wallet() -> Vec<(&'static str, u8, u8, Vec<u8>)> {
+    let group = policy(GROUP);
+    let misplaced = key(0).approve(&group, 1);
+    vec![
+        (
+            "the origin at the place that opens is not of this seed",
+            0,
+            1,
+            seal(&group, &[misplaced]).unwrap(),
+        ),
+        (
+            "the policy is in the encoding of before 22 December 2026, without `start`",
+            0,
+            0,
+            backup(&policy(EARLIER), &[0, 1, 2]),
+        ),
+    ]
+}
+
+/// Approvals of the second cosigner that the maker of the backup of the 2-of-3 group must
+/// refuse: what is wrong, the cosigners whose approvals it has already, the record, the
+/// reason.
+fn refused_approvals() -> Vec<(&'static str, Vec<u8>, Vec<u8>, Error)> {
+    let group = policy(GROUP);
+    let good = key(1).approve(&group, 1).encode();
+    let with_header = |header: &Header| finished([&header[..], &good[8..73]].concat());
+    let mut cases = vec![
+        (
+            "a backup instead of an approval",
+            backup(&group, &[0, 1, 2]),
+            Error::Unknown,
+        ),
+        ("version 2", with_header(b"Z48A\x02\0\0\0"), Error::Version),
+        ("one bit is wrong", damaged(&good, 50), Error::Damaged),
+        (
+            "the check alone is wrong",
+            damaged(&good, good.len() - 1),
+            Error::Damaged,
+        ),
+        (
+            "one byte is missing, with a new check",
+            altered(&good, |body| body.truncate(72)),
+            Error::Malformed,
+        ),
+        (
+            "one byte too many, with a new check",
+            altered(&good, |body| body.push(0)),
+            Error::Malformed,
+        ),
+        (
+            "position 20",
+            key(1).approve(&group, 20).encode().to_vec(),
+            Error::Malformed,
+        ),
+        (
+            "the approval of another policy",
+            key(1).approve(&policy(EASIER), 1).encode().to_vec(),
+            Error::OtherPolicy(1),
+        ),
+    ]
+    .into_iter()
+    .map(|(why, record, error)| (why, vec![0, 2], record, error))
+    .collect::<Vec<_>>();
+    cases.push((
+        "another approval for a position that has one",
+        vec![0, 1, 2],
+        key(8).approve(&group, 1).encode().to_vec(),
+        Error::Conflict(1),
+    ));
+    cases
 }
 
 /// The cases that a reader must refuse: what is wrong, whose seed, the file, the reason.
@@ -82,9 +220,18 @@ fn refused() -> Vec<(&'static str, u8, Vec<u8>, Error)> {
     let mut misplaced = given.clone();
     misplaced[0].value = given[1].value.clone();
     let count = BACKUP.len() + 32;
+    let too_far = [&given[..2], &[key(2).approve(&group, 20)]].concat();
+    let again = [&given[..1], &given[..2]].concat();
+    let exchanged = [given[1].clone(), given[0].clone(), given[2].clone()];
 
     vec![
         ("one bit is wrong", 0, damaged(&file, 200), Error::Damaged),
+        (
+            "the check alone is wrong",
+            0,
+            damaged(&file, file.len() - 1),
+            Error::Damaged,
+        ),
         (
             "the end is missing",
             0,
@@ -100,7 +247,7 @@ fn refused() -> Vec<(&'static str, u8, Vec<u8>, Error)> {
         (
             "version 2",
             0,
-            altered(&file, |body| body[4] = 2),
+            sealed(b"Z48S\x02\0\0\0", &approved, &given, &group),
             Error::Version,
         ),
         (
@@ -110,6 +257,18 @@ fn refused() -> Vec<(&'static str, u8, Vec<u8>, Error)> {
             Error::Unknown,
         ),
         ("the seed of someone else", 8, file.clone(), Error::NotOurs),
+        (
+            "one bit of the lock changed on purpose, with a new check",
+            0,
+            altered(&file, |body| body[count + 4] ^= 1),
+            Error::NotOurs,
+        ),
+        (
+            "one bit of the policy changed on purpose, with a new check",
+            0,
+            altered(&file, |body| body[200] ^= 1),
+            Error::NotOurs,
+        ),
         (
             "a cosigner whose approval is not in the file",
             1,
@@ -164,19 +323,19 @@ fn refused() -> Vec<(&'static str, u8, Vec<u8>, Error)> {
         (
             "openers out of order",
             0,
-            altered(&file, |body| body.swap(count + 1, count + 2)),
+            forged(&approved, &exchanged, &group),
             Error::Malformed,
         ),
         (
             "an opener twice",
             0,
-            altered(&file, |body| body[count + 2] = 0),
+            forged(&approved, &again, &group),
             Error::Malformed,
         ),
         (
             "an opener at position 20",
             0,
-            altered(&file, |body| body[count + 3] = 20),
+            forged(&approved, &too_far, &group),
             Error::Malformed,
         ),
         (
@@ -205,6 +364,7 @@ fn expected(policies: &Value) -> Value {
     let groups: Vec<Value> = [
         (GROUP, vec![vec![0, 1, 2], vec![0, 2], vec![1]]),
         (LARGE, vec![(0..20).collect()]),
+        (MAINNET, vec![vec![0, 1, 2]]),
     ]
     .iter()
     .map(|(name, files)| {
@@ -233,8 +393,42 @@ fn expected(policies: &Value) -> Value {
             json!({
                 "why": why,
                 "seed_byte": seed + 1,
-                "error": format!("{error:?}"),
+                "error": reason(error),
                 "file": hex::encode(file),
+            })
+        })
+        .collect();
+    let unusual: Vec<Value> = unusual()
+        .into_iter()
+        .map(|(what, seed, position, policy, file)| {
+            json!({
+                "what": what,
+                "seed_byte": seed + 1,
+                "position": position,
+                "policy": policy,
+                "file": hex::encode(file),
+            })
+        })
+        .collect();
+    let for_the_wallet: Vec<Value> = for_the_wallet()
+        .into_iter()
+        .map(|(why, seed, position, file)| {
+            json!({
+                "why": why,
+                "seed_byte": seed + 1,
+                "position": position,
+                "file": hex::encode(file),
+            })
+        })
+        .collect();
+    let refused_approvals: Vec<Value> = refused_approvals()
+        .into_iter()
+        .map(|(why, given, record, error)| {
+            json!({
+                "why": why,
+                "given": given,
+                "error": reason(error),
+                "record": hex::encode(record),
             })
         })
         .collect();
@@ -245,7 +439,11 @@ fn expected(policies: &Value) -> Value {
     );
     all.insert(
         "seeds".into(),
-        "the wallet of the cosigner at position i has the seed made of 64 times the byte i + 1, and uses its account 0; in \"refused\", seed_byte gives the seed to try, and the file must be refused".into(),
+        "the wallet of the cosigner at position i has the seed made of 64 times the byte i + 1, and uses its account 0; elsewhere, seed_byte gives that byte".into(),
+    );
+    all.insert(
+        "cases".into(),
+        "the files of \"unusual\" open, at the position given; those of \"refused\" must be refused; those of \"for_the_wallet\" open, but the wallet must refuse the policy, as ZIP 48 asks; the records of \"refused_approvals\" must be refused by whoever makes the backup of the \"2 of 3\" group and already has the approvals of the positions in \"given\"".into(),
     );
     all.insert("policies".into(), policies.clone());
     all.insert(
@@ -256,8 +454,17 @@ fn expected(policies: &Value) -> Value {
             .into(),
     );
     all.insert("groups".into(), groups.into());
+    all.insert("unusual".into(), unusual.into());
     all.insert("refused".into(), refused.into());
+    all.insert("for_the_wallet".into(), for_the_wallet.into());
+    all.insert("refused_approvals".into(), refused_approvals.into());
     Value::Object(all)
+}
+
+/// The name of an error, without the position it may hold.
+fn reason(error: Error) -> String {
+    let name = format!("{error:?}");
+    name.split('(').next().unwrap().to_string()
 }
 
 /// Version 1 never changes: a file made today must open for ever. If this test fails, the
@@ -294,6 +501,7 @@ fn every_cosigner_opens_any_copy() {
         }
     }
     assert_eq!(backup(&policy(GROUP), &[0, 1, 2]).len(), 429);
+    assert_eq!(backup(&policy(MAINNET), &[0, 1, 2]).len(), 432);
 }
 
 /// The wallet of a cosigner does not know this format: the others do without it.
@@ -311,11 +519,36 @@ fn a_cosigner_alone_can_make_its_backup() {
 
 #[test]
 fn a_wallet_can_hold_two_places() {
-    let policy = policy(GROUP);
+    let policy = policy(TWO_PLACES);
     let both = [key(0).approve(&policy, 0), key(0).approve(&policy, 2)];
     assert!(both[0].value != both[1].value);
     let file = seal(&policy, &both).unwrap();
     assert_eq!(open(&key(0), &file).unwrap().openers, [0, 2]);
+}
+
+#[test]
+fn unusual_files_open() {
+    for (what, seed, position, name, file) in unusual() {
+        let restored = open(&key(seed), &file).unwrap();
+        assert_eq!(restored.policy, policy(name), "{what}");
+        assert_eq!(restored.position, position, "{what}");
+    }
+    for (why, seed, position, file) in for_the_wallet() {
+        assert_eq!(open(&key(seed), &file).unwrap().position, position, "{why}");
+    }
+}
+
+#[test]
+fn approvals_to_refuse() {
+    let group = policy(GROUP);
+    for (why, given, record, error) in refused_approvals() {
+        let made = Approval::decode(&record).and_then(|approval| {
+            let mut all = approvals(&group, &given);
+            all.push(approval);
+            seal(&group, &all)
+        });
+        assert_eq!(made.unwrap_err(), error, "{why}");
+    }
 }
 
 #[test]

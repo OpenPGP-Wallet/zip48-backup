@@ -27,8 +27,8 @@ ZIP 48 asks for that backup and leaves its form open
   whoever kept the copy;
 - it only gives a policy that this cosigner accepted: with another threshold,
   key or order, nothing opens;
-- whoever finds it learns the size of the group and who can open the file, by
-  position, but not its keys or its address.
+- whoever finds it learns the network, the size of the group and the positions
+  that the file lists, but not its keys or its address.
 
 A 2-of-3 group with one address takes about 430 bytes (429 on Testnet, 432 on
 Mainnet).
@@ -38,8 +38,8 @@ Mainnet).
 - [`FORMAT.md`](FORMAT.md): the format, for another implementation.
 - `src/lib.rs`: the Rust crate. `no_std`, no unsafe code, and no Zcash library:
   it takes and gives the bytes of a `Z48P` export.
-- [`vectors/v1.json`](vectors/v1.json): the reference files, and 19 files that
-  a reader must refuse, with the reason.
+- [`vectors/v1.json`](vectors/v1.json): the reference files, unusual ones that
+  open all the same, and files and approvals to refuse, with the reason.
 - [`reader/read_backup.py`](reader/read_backup.py): a second implementation,
   written from `FORMAT.md` with nothing but Python.
 

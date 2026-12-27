@@ -11,8 +11,8 @@
 //!   copy, and without asking anyone;
 //! - a policy with another threshold, key or order does not open, even if another cosigner
 //!   made the file;
-//! - anyone else learns the size of the group and which positions can open the file, but not
-//!   the keys, the fingerprints or the address.
+//! - anyone else learns the network, the size of the group and the positions that the file
+//!   lists, but not the keys, the fingerprints or the address.
 //!
 //! The format is described in `FORMAT.md`. The crate knows nothing of what is inside the
 //! policy: decoding it and the other checks of ZIP 48 are for the wallet.
@@ -26,7 +26,8 @@
 //! let from_alice = BackupKey::from_seed(&alice)?.approve(policy, 0).encode();
 //! let from_bob = BackupKey::from_seed(&bob)?.approve(policy, 1).encode();
 //!
-//! // Each wallet makes the file: the same for both.
+//! // Each wallet makes the file and opens it with its own seed. Then the users check that
+//! // they have the same one: it opens for both.
 //! let approvals = [Approval::decode(&from_alice)?, Approval::decode(&from_bob)?];
 //! let file = seal(policy, &approvals)?;
 //!
@@ -91,8 +92,9 @@ pub enum Error {
     Damaged,
     /// The record is intact, but does not follow the format.
     Malformed,
-    /// The backup is intact, but holds no approval of this wallet: it is the backup of a
-    /// group of others, or this cosigner never gave its approval.
+    /// The backup holds no approval of this wallet: it is the backup of a group of others,
+    /// this cosigner never gave its approval, or someone altered this copy on purpose. In
+    /// that last case another copy opens.
     NotOurs,
     /// Someone who knows the group put into the file a policy that this wallet did not
     /// approve. Do not use it.
@@ -114,7 +116,9 @@ impl fmt::Display for Error {
             Self::Version => f.write_str("this version of the format is not supported"),
             Self::Damaged => f.write_str("this copy is damaged: use another one"),
             Self::Malformed => f.write_str("this record does not follow the format"),
-            Self::NotOurs => f.write_str("this backup is intact, but not for this wallet"),
+            Self::NotOurs => {
+                f.write_str("this backup is not for this wallet, or this copy was altered")
+            }
             Self::NotApproved => f.write_str("this wallet never approved this policy"),
             Self::NoApproval => f.write_str("a backup needs at least one approval"),
             Self::OtherPolicy(position) => {
@@ -222,7 +226,8 @@ impl BackupKey {
     }
 
     /// The approval of `policy` by the cosigner at `position` (from 0), which must be a
-    /// place of this wallet.
+    /// place of this wallet: the origin there carries the fingerprint of its seed. A wallet
+    /// that holds several places gives one approval for each.
     ///
     /// Only once the wallet made the checks of ZIP 48 and its user compared the policy with
     /// the other cosigners. An approval never expires: given too early, it would let someone
@@ -276,7 +281,8 @@ impl Approval {
     }
 
     /// Reads the record of another cosigner. Nothing tells here whether its value is right:
-    /// a false one only makes a backup that does not open for that cosigner.
+    /// a false one makes a backup that does not open for that cosigner. Only a comparison of
+    /// the files between the cosigners shows it.
     pub fn decode(record: &[u8]) -> Result<Self, Error> {
         let fields = &intact(record, &APPROVAL)?[APPROVAL.len()..];
         let (digest, rest) = fields.split_first_chunk().ok_or(Error::Malformed)?;
@@ -305,6 +311,9 @@ fn cipher(key: &Secret) -> ChaCha20Poly1305 {
 /// must open it with its own seed and decode the policy that comes out: nothing here looks
 /// at those bytes. Nor does this crate know the size of the group: before calling this,
 /// refuse an approval whose position is not in the policy.
+///
+/// Before the first address is given out, the users check that they all have the same file.
+/// It is the only way to know that it opens for each of them.
 pub fn seal(policy: &[u8], approvals: &[Approval]) -> Result<Vec<u8>, Error> {
     let digest = digest(policy);
     let mut approvals: Vec<_> = approvals.iter().collect();
@@ -327,12 +336,17 @@ pub fn seal(policy: &[u8], approvals: &[Approval]) -> Result<Vec<u8>, Error> {
     {
         return Err(Error::Conflict(pair[0].position));
     }
-    write(&digest, &approvals, policy)
+    write(&BACKUP, &digest, &approvals, policy)
 }
 
 /// The file, for approvals in the order of their positions.
-fn write(digest: &Digest, approvals: &[&Approval], policy: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut head = [&BACKUP[..], digest, &[approvals.len() as u8]].concat();
+fn write(
+    header: &Header,
+    digest: &Digest,
+    approvals: &[&Approval],
+    policy: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let mut head = [&header[..], digest, &[approvals.len() as u8]].concat();
     head.extend(approvals.iter().map(|approval| approval.position));
     let mut secrets = Zeroizing::new(Vec::with_capacity(32 * approvals.len()));
     for approval in approvals {
@@ -361,9 +375,11 @@ fn write(digest: &Digest, approvals: &[&Approval], policy: &[u8]) -> Result<Vec<
 pub struct Restored {
     /// The `Z48P` export, to decode and check as ZIP 48 asks.
     pub policy: Vec<u8>,
-    /// The place for which this wallet approved it, from 0.
+    /// The place for which this wallet approved it, from 0. The origin there must carry the
+    /// fingerprint of this wallet's seed.
     pub position: u8,
-    /// The places of all the cosigners who can open the same file.
+    /// The places that the file lists. Only `position` was tried: the others are what the
+    /// maker of the file wrote. Never show them as approvals.
     pub openers: Vec<u8>,
 }
 
