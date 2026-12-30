@@ -40,8 +40,9 @@ Mainnet).
   it takes and gives the bytes of a `Z48P` export.
 - [`vectors/v1.json`](vectors/v1.json): the reference files, unusual ones that
   open all the same, and files and approvals to refuse, with the reason.
-- [`reader/read_backup.py`](reader/read_backup.py): a second implementation,
-  written from `FORMAT.md` with nothing but Python.
+- [`reader/read_backup.py`](reader/read_backup.py): a second reader by the same
+  author, written from `FORMAT.md` with nothing but Python. One by someone else
+  is still missing.
 
 ```console
 $ cargo test

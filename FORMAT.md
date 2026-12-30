@@ -186,6 +186,15 @@ Another cosigner can also break things without forging any: a false approval, or
 a lock changed in the copy they keep. Step 4 of the setup shows the first, and
 another copy makes up for the second.
 
+A restoration does not reset the number of signatures that a key may still make.
+Bonsai keeps no state, so a key restored from its seed signs safely on any number
+of devices. But [ZIP 274] allows 2^21 signatures with a regular key and 2^28 with
+a high-volume one, counted across all its copies. This file does not hold the
+count, and ZIP 48 does not say yet how a restored wallet keeps it ([zips#1595]).
+An ordinary group stays far below: a regular key can spend a hundred coins a day
+for 57 years. If the address may have been paid in every block, the cosigners
+SHOULD move to new keys after a restoration.
+
 Everything here is a hash or a symmetric cipher with 256-bit keys. There is no
 public-key cryptography for a quantum computer to break.
 
@@ -220,6 +229,8 @@ extended public keys can write a file that opens.
 
 [BIP 138]: https://github.com/bitcoin/bips/blob/master/bip-0138.md
 [ZIP 48]: https://zips.z.cash/zip-0048
+[ZIP 274]: https://zips.z.cash/zip-0274
 [zips#1590]: https://github.com/zcash/zips/pull/1590
+[zips#1595]: https://github.com/zcash/zips/issues/1595
 [zips#1596]: https://github.com/zcash/zips/issues/1596
 [zips#1601]: https://github.com/zcash/zips/issues/1601

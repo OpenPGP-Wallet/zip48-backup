@@ -23,8 +23,8 @@ fn vectors() -> Value {
     serde_json::from_str(&fs::read_to_string(VECTORS).unwrap()).unwrap()
 }
 
-/// A policy of the vectors: a real `Z48P` export, which the code of zcash/librustzcash#3852
-/// (not merged yet) accepts.
+/// A policy of the vectors: a real `Z48P` export, which librustzcash accepts since
+/// zcash/librustzcash#3852.
 fn policy(name: &str) -> Vec<u8> {
     let policies = vectors();
     let policy = policies["policies"][name].as_str().unwrap();

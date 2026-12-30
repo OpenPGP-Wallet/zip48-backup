@@ -1,4 +1,4 @@
-"""A second implementation of the format, from FORMAT.md, SLIP-21 and RFC 8439 alone.
+"""A second reader of the format by the same author, from FORMAT.md, SLIP-21 and RFC 8439 alone.
 
 It needs nothing but Python. It serves to check the other one, not to protect real groups:
 it does not run in constant time and does not erase secrets.

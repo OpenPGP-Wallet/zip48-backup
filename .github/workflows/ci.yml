@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The second implementation makes the same files and refuses the same ones.
+      # The Python reader makes the same files and refuses the same ones.
       - name: Vectors in Python
         run: python3 reader/read_backup.py --check vectors/v1.json
 
