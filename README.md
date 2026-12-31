@@ -8,8 +8,10 @@ reviewed it. Do not use it for real funds.
 
 It was [tried on Testnet](https://github.com/zcash/zips/issues/1596#issuecomment-8076598432):
 a test wallet restored a 2-of-3 group from its seed and another cosigner's copy,
-then spent with that cosigner. Questions and objections are welcome there, or as
-an issue here.
+then spent with that cosigner. The same was done on Mainnet with a small amount on
+31 December 2026, in
+`e7dd79be5a2c3a4740047cdb2a7349e58e33f1955ce91fdf2e1e6b77f0da0ad6`. Questions and
+objections are welcome as an issue here.
 
 ## Why
 
@@ -39,7 +41,8 @@ Mainnet).
 - `src/lib.rs`: the Rust crate. `no_std`, no unsafe code, and no Zcash library:
   it takes and gives the bytes of a `Z48P` export.
 - [`vectors/v1.json`](vectors/v1.json): the reference files, unusual ones that
-  open all the same, and files and approvals to refuse, with the reason.
+  open all the same, files and approvals to refuse, with the reason, and files
+  that open but whose policy the wallet has to refuse.
 - [`reader/read_backup.py`](reader/read_backup.py): a second reader by the same
   author, written from `FORMAT.md` with nothing but Python. One by someone else
   is still missing.

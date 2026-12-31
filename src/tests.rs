@@ -33,7 +33,9 @@ fn policy(name: &str) -> Vec<u8> {
 
 const GROUP: &str = "2 of 3";
 const EASIER: &str = "2 of 3, threshold lowered to 1";
+const TOO_HIGH: &str = "2 of 3, threshold raised to 4";
 const REPLACED: &str = "2 of 3, key of the third cosigner replaced";
+const TWICE: &str = "2 of 3, key of the second cosigner twice";
 const EXCHANGED: &str = "2 of 3, second and third cosigners exchanged";
 const LARGE: &str = "11 of 20";
 const MAINNET: &str = "2 of 3 on Mainnet";
@@ -141,6 +143,18 @@ fn for_the_wallet() -> Vec<(&'static str, u8, u8, Vec<u8>)> {
             0,
             0,
             backup(&policy(EARLIER), &[0, 1, 2]),
+        ),
+        (
+            "the threshold is above the number of cosigners",
+            0,
+            0,
+            backup(&policy(TOO_HIGH), &[0, 1, 2]),
+        ),
+        (
+            "one key at two positions",
+            0,
+            0,
+            backup(&policy(TWICE), &[0, 1, 2]),
         ),
     ]
 }

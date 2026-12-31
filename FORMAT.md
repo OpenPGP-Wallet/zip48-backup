@@ -145,7 +145,9 @@ knows `key` can write anything under it.
 
 The policy is then authenticated, and every key in it with it. The checks of
 ZIP 48 for restoring a policy still apply, with `p_j` as the position of this
-wallet: the origin there MUST carry the fingerprint of its seed.
+wallet: the origin there MUST carry the fingerprint of its seed. This format does
+not look at the policy itself. So the wallet is the one that refuses a threshold
+above the number of cosigners, or a key that appears twice.
 
 The other positions prove nothing. They are what the maker of the file wrote,
 and this wallet cannot try their locks. It MUST NOT show them as approvals of
@@ -168,6 +170,18 @@ In the last case the coins are not always lost. The commitment in the address
 proves the threshold and the keys, wherever they come from. After a first
 spend the chain itself holds them, and enough cosigners can move the coins out
 with their seeds and the address.
+
+## Between the setup and the loss
+
+A backup may wait for years, and nobody notices a lost seed until a spend needs
+it. From time to time, each cosigner SHOULD open their own copy with their own
+seed, in the wallet or the signer that already holds it, and tell the others.
+
+A copy that opens shows that it is intact, that this seed is the right one, and
+that its owner accepted this policy. It does not show that the others still have
+their seeds, or that they can be reached. That is why each of them has to do it.
+If one cannot any more, the group moves its coins to new keys while enough
+cosigners are left.
 
 ## Security
 
